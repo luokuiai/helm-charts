@@ -46,6 +46,10 @@ helm-charts/                         # Git repository root
 │   ├── cert-manager-alidns-issuer/
 │   │   └── 1.0.0/                   # AliDNS DNS-01 ClusterIssuer + Rancher form
 │   ├── registry-proxy/
+│   │   ├── 1.0.4/                   # Short-path Docker and Buildx push authentication
+│   │   ├── 1.0.3/                   # Public blob redirects and rate limiting
+│   │   ├── 1.0.2/                   # Caddy token proxy for short image paths
+│   │   ├── 1.0.1/                   # Upstream namespace support
 │   │   └── 1.0.0/                   # Private registry + public image proxies + Rancher form
 │   └── komodo/
 │       └── 1.0.0/                   # Matches version in Chart.yaml
@@ -90,7 +94,7 @@ The current versions use Chinese consistently for Rancher form groups, labels, a
 | netbird-proxy | 1.0.2, 1.0.1, 1.0.0 | Standalone NetBird Reverse Proxy, proxy-managed certificates, deploy-time Geo database download, Traefik TLS passthrough, and a Rancher configuration form |
 | netbird-operator-network | 1.0.1, 1.0.0 | NetworkRouter and NetworkResource for an existing NetBird Operator, with a namespace-scoped VPN ingress Service dropdown, optional scoped NAT workaround, and a Rancher configuration form |
 | cert-manager-alidns-issuer | 1.0.0 | Let's Encrypt DNS-01 ClusterIssuer for an existing AliDNS webhook, existing credential Secret selection, and a Rancher configuration form |
-| registry-proxy | 1.0.0 | Caddy proxies for an upstream registry and public images, two Traefik HTTPS domains, and a Rancher configuration form |
+| registry-proxy | 1.0.4 | Caddy proxies for an upstream registry and public images, short-path Docker and Buildx pushes, and a Rancher configuration form |
 
 Komodo optionally creates an Ingress through the Rancher form, with an existing TLS Secret or cert-manager certificate issuance.
 Ingress is disabled by default. DNS, cert-manager, and DNS webhook installations are managed separately. AliDNS ClusterIssuers can be created through the `cert-manager-alidns-issuer` Chart.
@@ -121,12 +125,12 @@ See the [NetBird Operator Network deployment guide](docs/netbird-operator-networ
 
 See the [AliDNS ClusterIssuer deployment guide](docs/cert-manager-alidns-issuer/deployment.md) for a Rancher form to configure DNS-01 issuance, existing credential Secrets, webhook compatibility, and application certificate settings.
 
-See the [Registry Proxy README](charts/registry-proxy/1.0.0/README.md) for the two proxy domains, upstream authentication, and certificate configuration.
+See the [Registry Proxy README](charts/registry-proxy/1.0.4/README.md) for the two proxy domains, upstream authentication, and certificate configuration.
 
 ## Adding an application
 
 Place a complete chart under `charts/<app>/<chart-version>/`.
-The existing charts are located at `charts/komodo/1.0.0/`, `charts/postgres/1.0.0/`, `charts/redis/1.0.0/`, `charts/openbao/1.0.0/`, `charts/casdoor/1.0.1/`, `charts/magpie/1.0.1/`, `charts/external-proxy/1.0.0/`, `charts/silo/1.0.0/`, `charts/kkfileview/1.0.0/`, `charts/warpgate/1.0.3/`, `charts/netbird-proxy/1.0.2/`, `charts/netbird-operator-network/1.0.1/`, `charts/cert-manager-alidns-issuer/1.0.0/`, and `charts/registry-proxy/1.0.0/`.
+The existing charts are located at `charts/komodo/1.0.0/`, `charts/postgres/1.0.0/`, `charts/redis/1.0.0/`, `charts/openbao/1.0.0/`, `charts/casdoor/1.0.1/`, `charts/magpie/1.0.1/`, `charts/external-proxy/1.0.0/`, `charts/silo/1.0.0/`, `charts/kkfileview/1.0.0/`, `charts/warpgate/1.0.3/`, `charts/netbird-proxy/1.0.2/`, `charts/netbird-operator-network/1.0.1/`, `charts/cert-manager-alidns-issuer/1.0.0/`, and `charts/registry-proxy/1.0.4/`.
 
 - The `name` in `Chart.yaml` must match the application directory name.
 - The version directory must match `version` in `Chart.yaml`.
