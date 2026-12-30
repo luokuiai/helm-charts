@@ -16,7 +16,9 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import yaml
 
 
-CHART = Path(__file__).resolve().parents[2] / "charts/registry-proxy/1.0.4"
+CHART = Path(__file__).resolve().parents[2] / "charts/registry-proxy/1.0.5"
+READ_TIMEOUT = "traefik.ingress.kubernetes.io/router.respondingtimeouts.readtimeout"
+WRITE_TIMEOUT = "traefik.ingress.kubernetes.io/router.respondingtimeouts.writetimeout"
 CADDY = os.getenv("CADDY_BIN") or shutil.which("caddy")
 REALM = "https://auth.example.com/token"
 VALUES = {"upstreamNamespace": "test.team", "auth": {"realmURL": REALM}}
@@ -33,6 +35,55 @@ def local_address():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         return f"127.0.0.1:{listener.getsockname()[1]}"
+
+
+def manifests(values, chart=CHART):
+    output = subprocess.check_output(
+        ["helm", "template", "proxy", chart, "-n", "infra", "-f", "-"],
+        input=yaml.safe_dump(values), text=True)
+    return {(doc["kind"], doc["metadata"]["name"]): doc for doc in yaml.safe_load_all(output) if doc}
+
+
+class IngressTests(unittest.TestCase):
+    def test_rancher_timeout_defaults(self):
+        questions = yaml.safe_load((CHART / "questions.yaml").read_text())["questions"]
+        defaults = {question["variable"]: question["default"] for question in questions
+                    if question["variable"].startswith("ingress.registry")}
+        self.assertEqual(defaults["ingress.registryReadTimeoutSeconds"], 600)
+        self.assertEqual(defaults["ingress.registryWriteTimeoutSeconds"], 0)
+
+    def test_only_private_ingress_changes(self):
+        for values, expected in [
+            ({}, {READ_TIMEOUT: "600s"}),
+            ({"ingress": {"registryWriteTimeoutSeconds": 660}}, {READ_TIMEOUT: "600s", WRITE_TIMEOUT: "660s"}),
+            ({"ingress": {"registryReadTimeoutSeconds": 900, "registryWriteTimeoutSeconds": 960}},
+             {READ_TIMEOUT: "900s", WRITE_TIMEOUT: "960s"}),
+            ({"publicProxy": {"enabled": False}, **VALUES}, {READ_TIMEOUT: "600s"}),
+        ]:
+            with self.subTest(values=values):
+                previous = manifests(values, CHART.with_name("1.0.4"))
+                previous["Ingress", "proxy"]["metadata"]["annotations"].update(expected)
+                self.assertEqual(manifests(values), previous)
+
+    def test_preserve_existing_ingress_settings(self):
+        for ingress in [
+            {"enabled": False}, {"className": "nginx"}, {"className": ""},
+            {"registryReadTimeoutSeconds": 0},
+            {"annotations": {READ_TIMEOUT: "15m"}},
+            {"annotations": {WRITE_TIMEOUT: "30s"}},
+        ]:
+            with self.subTest(ingress=ingress):
+                values = {"ingress": ingress}
+                self.assertEqual(manifests(values), manifests(values, CHART.with_name("1.0.4")))
+
+    def test_reject_invalid_private_timeouts(self):
+        for option in ("registryReadTimeoutSeconds=-1", "registryReadTimeoutSeconds=10m",
+                       "registryWriteTimeoutSeconds=599"):
+            with self.subTest(option=option):
+                result = subprocess.run(["helm", "template", "proxy", CHART, "--set", "ingress." + option],
+                                        text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(option.split("=")[0], result.stderr)
 
 
 class ChartTests(unittest.TestCase):
