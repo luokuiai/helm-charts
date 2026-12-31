@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import yaml
 
 
-CHART = Path(__file__).resolve().parents[2] / "charts/registry-proxy/1.0.5"
+CHART = Path(__file__).resolve().parents[2] / "charts/registry-proxy/1.0.6"
 READ_TIMEOUT = "traefik.ingress.kubernetes.io/router.respondingtimeouts.readtimeout"
 WRITE_TIMEOUT = "traefik.ingress.kubernetes.io/router.respondingtimeouts.writetimeout"
 CADDY = os.getenv("CADDY_BIN") or shutil.which("caddy")
@@ -44,6 +44,36 @@ def manifests(values, chart=CHART):
     return {(doc["kind"], doc["metadata"]["name"]): doc for doc in yaml.safe_load_all(output) if doc}
 
 
+class ReplicaTests(unittest.TestCase):
+    def test_rancher_replica_input(self):
+        questions = yaml.safe_load((CHART / "questions.yaml").read_text())["questions"]
+        field, = [question for question in questions if question["variable"] == "replicaCount"]
+        self.assertEqual(field["type"], "int")
+        self.assertEqual(field["min"], 1)
+        self.assertEqual(field["default"], 2)
+
+    def test_spread_replicas_of_same_release(self):
+        for values, count in [({}, 2), ({"replicaCount": 3}, 3)]:
+            with self.subTest(values=values):
+                expected = manifests({"replicaCount": count}, CHART.with_name("1.0.5"))
+                deployment = expected["Deployment", "proxy"]["spec"]
+                deployment["template"]["spec"]["affinity"] = {
+                    "podAntiAffinity": {
+                        "preferredDuringSchedulingIgnoredDuringExecution": [{
+                            "weight": 100,
+                            "podAffinityTerm": {
+                                "topologyKey": "kubernetes.io/hostname",
+                                "labelSelector": deployment["selector"],
+                            },
+                        }],
+                    },
+                }
+                self.assertEqual(manifests(values), expected)
+
+    def test_single_replica_preserves_previous_behavior(self):
+        self.assertEqual(manifests({"replicaCount": 1}), manifests({}, CHART.with_name("1.0.5")))
+
+
 class IngressTests(unittest.TestCase):
     def test_rancher_timeout_defaults(self):
         questions = yaml.safe_load((CHART / "questions.yaml").read_text())["questions"]
@@ -61,6 +91,7 @@ class IngressTests(unittest.TestCase):
             ({"publicProxy": {"enabled": False}, **VALUES}, {READ_TIMEOUT: "600s"}),
         ]:
             with self.subTest(values=values):
+                values = {**values, "replicaCount": 1}
                 previous = manifests(values, CHART.with_name("1.0.4"))
                 previous["Ingress", "proxy"]["metadata"]["annotations"].update(expected)
                 self.assertEqual(manifests(values), previous)
@@ -73,7 +104,7 @@ class IngressTests(unittest.TestCase):
             {"annotations": {WRITE_TIMEOUT: "30s"}},
         ]:
             with self.subTest(ingress=ingress):
-                values = {"ingress": ingress}
+                values = {"ingress": ingress, "replicaCount": 1}
                 self.assertEqual(manifests(values), manifests(values, CHART.with_name("1.0.4")))
 
     def test_reject_invalid_private_timeouts(self):
